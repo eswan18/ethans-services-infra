@@ -519,7 +519,6 @@ secret_access = {
             "haruspex_prod_database_url",
             "haruspex_prod_migrate_database_url",
             "haruspex_prod_jwt_secret",
-            "haruspex_prod_argon2_salt",
             "haruspex_prod_idp_client_id",
             "haruspex_prod_idp_client_secret",
         ],
@@ -530,7 +529,6 @@ secret_access = {
             "haruspex_staging_database_url",
             "haruspex_staging_migrate_database_url",
             "haruspex_staging_jwt_secret",
-            "haruspex_staging_argon2_salt",
             "haruspex_staging_idp_client_id",
             "haruspex_staging_idp_client_secret",
         ],
@@ -654,7 +652,6 @@ secret_names = [
     # haruspex prod (rename phase 1; values copied from forecasting_prod_*)
     "haruspex_prod_database_url",
     "haruspex_prod_jwt_secret",
-    "haruspex_prod_argon2_salt",
     "haruspex_prod_idp_client_id",
     "haruspex_prod_idp_client_secret",
     # The neondb_owner connection string (direct host, not -pooler), read only by
@@ -664,16 +661,12 @@ secret_names = [
     # haruspex staging (rename phase 1; values copied from forecasting_staging_*)
     "haruspex_staging_database_url",
     "haruspex_staging_jwt_secret",
-    "haruspex_staging_argon2_salt",
     "haruspex_staging_idp_client_id",
     "haruspex_staging_idp_client_secret",
     "haruspex_staging_migrate_database_url",
     # haruspex build (used by Cloud Build, not the app). Keeps its old name:
     # cloudbuild.yaml names it literally, so it moves with the build-side rename.
     "forecasting_sentry_auth_token",
-    # haruspex build: pins Next's server action IDs across deploys, so a page
-    # open during a rollout can still submit. Any stable base64 32-byte value.
-    "haruspex_server_actions_encryption_key",
     # comms prod
     "comms_prod_resend_api_key",
     # comms staging
@@ -722,13 +715,6 @@ cloud_build_sentry_access = secretmanager.SecretIamMember(
     "cloud-build-access-forecasting_sentry_auth_token",
     project=project,
     secret_id=secrets["forecasting_sentry_auth_token"].secret_id,
-    role="roles/secretmanager.secretAccessor",
-    member=f"serviceAccount:{cloud_build_sa_email}",
-)
-cloud_build_haruspex_actions_key_access = secretmanager.SecretIamMember(
-    "cloud-build-access-haruspex_server_actions_encryption_key",
-    project=project,
-    secret_id=secrets["haruspex_server_actions_encryption_key"].secret_id,
     role="roles/secretmanager.secretAccessor",
     member=f"serviceAccount:{cloud_build_sa_email}",
 )
