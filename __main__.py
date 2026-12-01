@@ -344,6 +344,18 @@ bifrost_prod_sa = serviceaccount.Account(
     display_name="Bifrost Prod Service Account",
     project=project,
 )
+gray_staging_sa = serviceaccount.Account(
+    "gray-staging-sa",
+    account_id="gray-staging-sa",
+    display_name="Gray Staging Service Account",
+    project=project,
+)
+gray_prod_sa = serviceaccount.Account(
+    "gray-prod-sa",
+    account_id="gray-prod-sa",
+    display_name="Gray Prod Service Account",
+    project=project,
+)
 argocd_image_updater_sa = serviceaccount.Account(
     "argocd-image-updater-sa",
     account_id="argocd-image-updater-sa",
@@ -425,6 +437,18 @@ bifrost_staging_wi = serviceaccount.IAMMember(
     service_account_id=bifrost_staging_sa.name,
     role="roles/iam.workloadIdentityUser",
     member=f"serviceAccount:{project}.svc.id.goog[bifrost-staging/bifrost-staging-ksa]",
+)
+gray_prod_wi = serviceaccount.IAMMember(
+    "gray-prod-workload-identity",
+    service_account_id=gray_prod_sa.name,
+    role="roles/iam.workloadIdentityUser",
+    member=f"serviceAccount:{project}.svc.id.goog[gray-prod/gray-prod-ksa]",
+)
+gray_staging_wi = serviceaccount.IAMMember(
+    "gray-staging-workload-identity",
+    service_account_id=gray_staging_sa.name,
+    role="roles/iam.workloadIdentityUser",
+    member=f"serviceAccount:{project}.svc.id.goog[gray-staging/gray-staging-ksa]",
 )
 
 # Secret Manager access (per-secret IAM bindings)
@@ -565,6 +589,24 @@ secret_access = {
             "bifrost_staging_session_secret",
         ],
     ),
+    "gray-prod": (
+        gray_prod_sa,
+        [
+            "gray_prod_database_url",
+            "gray_prod_migrate_database_url",
+            "gray_prod_idp_client_id",
+            "gray_prod_idp_client_secret",
+        ],
+    ),
+    "gray-staging": (
+        gray_staging_sa,
+        [
+            "gray_staging_database_url",
+            "gray_staging_migrate_database_url",
+            "gray_staging_idp_client_id",
+            "gray_staging_idp_client_secret",
+        ],
+    ),
 }
 # Artifact Registry access for ArgoCD Image Updater
 argocd_image_updater_ar = projects.IAMMember(
@@ -683,6 +725,17 @@ secret_names = [
     "bifrost_staging_oidc_client_id",
     "bifrost_staging_oidc_client_secret",
     "bifrost_staging_session_secret",
+    # gray prod. Like haruspex's, migrate_database_url is the database owner's
+    # connection string, read only by the `migrate` initContainer on deploy.
+    "gray_prod_database_url",
+    "gray_prod_migrate_database_url",
+    "gray_prod_idp_client_id",
+    "gray_prod_idp_client_secret",
+    # gray staging
+    "gray_staging_database_url",
+    "gray_staging_migrate_database_url",
+    "gray_staging_idp_client_id",
+    "gray_staging_idp_client_secret",
 ]
 secrets = {}
 for name in secret_names:
