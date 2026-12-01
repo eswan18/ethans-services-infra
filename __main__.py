@@ -344,6 +344,30 @@ bifrost_prod_sa = serviceaccount.Account(
     display_name="Bifrost Prod Service Account",
     project=project,
 )
+gray_staging_sa = serviceaccount.Account(
+    "gray-staging-sa",
+    account_id="gray-staging-sa",
+    display_name="Gray Staging Service Account",
+    project=project,
+)
+gray_prod_sa = serviceaccount.Account(
+    "gray-prod-sa",
+    account_id="gray-prod-sa",
+    display_name="Gray Prod Service Account",
+    project=project,
+)
+gray_staging_migrate_sa = serviceaccount.Account(
+    "gray-staging-migrate-sa",
+    account_id="gray-staging-migrate-sa",
+    display_name="Gray Staging Migrate Service Account",
+    project=project,
+)
+gray_prod_migrate_sa = serviceaccount.Account(
+    "gray-prod-migrate-sa",
+    account_id="gray-prod-migrate-sa",
+    display_name="Gray Prod Migrate Service Account",
+    project=project,
+)
 argocd_image_updater_sa = serviceaccount.Account(
     "argocd-image-updater-sa",
     account_id="argocd-image-updater-sa",
@@ -425,6 +449,30 @@ bifrost_staging_wi = serviceaccount.IAMMember(
     service_account_id=bifrost_staging_sa.name,
     role="roles/iam.workloadIdentityUser",
     member=f"serviceAccount:{project}.svc.id.goog[bifrost-staging/bifrost-staging-ksa]",
+)
+gray_prod_wi = serviceaccount.IAMMember(
+    "gray-prod-workload-identity",
+    service_account_id=gray_prod_sa.name,
+    role="roles/iam.workloadIdentityUser",
+    member=f"serviceAccount:{project}.svc.id.goog[gray-prod/gray-prod-ksa]",
+)
+gray_staging_wi = serviceaccount.IAMMember(
+    "gray-staging-workload-identity",
+    service_account_id=gray_staging_sa.name,
+    role="roles/iam.workloadIdentityUser",
+    member=f"serviceAccount:{project}.svc.id.goog[gray-staging/gray-staging-ksa]",
+)
+gray_prod_migrate_wi = serviceaccount.IAMMember(
+    "gray-prod-migrate-workload-identity",
+    service_account_id=gray_prod_migrate_sa.name,
+    role="roles/iam.workloadIdentityUser",
+    member=f"serviceAccount:{project}.svc.id.goog[gray-prod/gray-prod-migrate-ksa]",
+)
+gray_staging_migrate_wi = serviceaccount.IAMMember(
+    "gray-staging-migrate-workload-identity",
+    service_account_id=gray_staging_migrate_sa.name,
+    role="roles/iam.workloadIdentityUser",
+    member=f"serviceAccount:{project}.svc.id.goog[gray-staging/gray-staging-migrate-ksa]",
 )
 
 # Secret Manager access (per-secret IAM bindings)
@@ -565,6 +613,34 @@ secret_access = {
             "bifrost_staging_session_secret",
         ],
     ),
+    "gray-prod": (
+        gray_prod_sa,
+        [
+            "gray_prod_database_url",
+            "gray_prod_idp_client_id",
+            "gray_prod_idp_client_secret",
+        ],
+    ),
+    "gray-staging": (
+        gray_staging_sa,
+        [
+            "gray_staging_database_url",
+            "gray_staging_idp_client_id",
+            "gray_staging_idp_client_secret",
+        ],
+    ),
+    "gray-prod-migrate": (
+        gray_prod_migrate_sa,
+        [
+            "gray_prod_migrate_database_url",
+        ],
+    ),
+    "gray-staging-migrate": (
+        gray_staging_migrate_sa,
+        [
+            "gray_staging_migrate_database_url",
+        ],
+    ),
 }
 # Artifact Registry access for ArgoCD Image Updater
 argocd_image_updater_ar = projects.IAMMember(
@@ -683,6 +759,18 @@ secret_names = [
     "bifrost_staging_oidc_client_id",
     "bifrost_staging_oidc_client_secret",
     "bifrost_staging_session_secret",
+    # gray prod. Only gray-{env}-migrate-sa, the migration Job's account, can
+    # read migrate_database_url: it is the database owner's connection string,
+    # which bypasses row-level security, so the app's account must not have it.
+    "gray_prod_database_url",
+    "gray_prod_migrate_database_url",
+    "gray_prod_idp_client_id",
+    "gray_prod_idp_client_secret",
+    # gray staging
+    "gray_staging_database_url",
+    "gray_staging_migrate_database_url",
+    "gray_staging_idp_client_id",
+    "gray_staging_idp_client_secret",
 ]
 secrets = {}
 for name in secret_names:
