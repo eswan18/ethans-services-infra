@@ -20,11 +20,17 @@ Infrastructure as code for Ethan's services, using Pulumi with Python on GCP.
 
 - **Cloud Build Triggers** for CI/CD: one `{service}-build` per service pushing to
   `main` (asset-manager, bifrost, comms, footstrike-api, footstrike-dashboard,
-  forecasting, identity), plus a manual `{service}-preview-build` for each service
-  onboarded to preview environments, which bifrost invokes to build a branch.
+  forecasting, gray, identity), plus a manual `{service}-preview-build` for each
+  service onboarded to preview environments, which bifrost invokes to build a
+  branch.
   Preview triggers are named after the **bifrost registry key**, not the repo —
   the two differ for asset-manager (`asset_manager`), and a trigger named after
   the repo is one bifrost would never find.
+  Both of gray's triggers are **2nd gen**: they live in `us-central1`, not
+  `global`, and build from the `gray` repository under the `github-eswan18`
+  connection. The connection was made by hand in the console; Pulumi refers to
+  it by name and neither defines nor imports it. Every other service is still
+  on 1st-gen global triggers.
 
 - **Secret Manager CSI stack** — how pods get their secrets
   - `secrets-store-csi-driver` (upstream Helm chart)
