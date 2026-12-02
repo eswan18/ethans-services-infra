@@ -604,6 +604,7 @@ secret_access = {
             "bifrost_prod_github_token_footstrike",
             "bifrost_prod_neon_api_key",
             "bifrost_prod_preview_api_token",
+            "bifrost_prod_allowed_sub",
         ],
     ),
     "bifrost-staging": (
@@ -612,6 +613,7 @@ secret_access = {
             "bifrost_staging_oidc_client_id",
             "bifrost_staging_oidc_client_secret",
             "bifrost_staging_session_secret",
+            "bifrost_staging_allowed_sub",
         ],
     ),
     "gray-prod": (
@@ -756,10 +758,15 @@ secret_names = [
     "bifrost_prod_github_token_footstrike",
     "bifrost_prod_neon_api_key",
     "bifrost_prod_preview_api_token",
+    # The one identity account (its OIDC sub, a user id) allowed to sign in to
+    # bifrost. Not a credential, but the repos are public and bifrost refuses
+    # to start without it, so it lives here rather than in a configmap.
+    "bifrost_prod_allowed_sub",
     # bifrost staging
     "bifrost_staging_oidc_client_id",
     "bifrost_staging_oidc_client_secret",
     "bifrost_staging_session_secret",
+    "bifrost_staging_allowed_sub",
     # gray prod. Only gray-{env}-migrate-sa, the migration Job's account, can
     # read migrate_database_url: it is the database owner's connection string,
     # which bypasses row-level security, so the app's account must not have it.
