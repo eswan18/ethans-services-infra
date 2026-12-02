@@ -16,3 +16,5 @@ config:
     secure: AAABAEwOLqoLkAWcdkUAbln9UBdkGkrU0nrm71rgjiReXWSVaP8AqB1j5b7dtH8S8fCAhM9GyXaMee3BOZdaMFhN3Blsbbw24fwsWUtxjcKjGmIj/g==
   ethans-services-infra:cloudflare-dns-api-token-sensibility:
     secure: AAABAC9pDv9jdJpxQ+qNV3h7sWFimVQ3PwnxuRPDm+xnrsfmxfVVhTGiiq0GJe8a+CfpAzOIj+/jQE9r/V1eUVnUe7yEd+OBJmC0PgyOmGHyEIDrLg==
+  ethans-services-infra:cloudflare-dns-api-token-gray:
+    secure: AAABALs22SqTQBuvghFtrtkbR37pz8TLmDEk4LUMSAqyXFwi/aEx3nUAbKQDZBWRCrnw09751aFbPm8y1yFNYgATkxrbm6w/3zO7d64Jq3j38PuZdA==

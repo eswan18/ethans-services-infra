@@ -9,6 +9,7 @@ import pulumi_kubernetes as k8s
 from pulumi_gcp import (
     artifactregistry,
     cloudbuild,
+    cloudbuildv2,
     container,
     monitoring,
     projects,
@@ -950,6 +951,76 @@ for preview_key, preview_repo, preview_owner in [
         ),
     )
 
+# 2nd-gen builds. Gray builds from a 2nd-gen repository connection, where the
+# rest of the fleet still uses the 1st-gen GitHub App mapping (the github=
+# triggers and the preview loop above). The connection belongs to the eswan18
+# GitHub account, not to one repository. It was made once in the console
+# (gray's docs/deploy-runbook.md, step 2), which authorised GitHub and stored
+# the token itself, so Pulumi only names it: it neither defines nor imports it.
+#
+# A connection cannot be global, and a 2nd-gen trigger must be in its
+# repository's region, so the connection, its repositories and their triggers
+# are all in `region`. Moving another eswan18 repository to 2nd gen is a row
+# here, in place of its github= trigger above and its row in the preview loop.
+#
+# Each row is (registry key, GitHub repo, has a preview trigger). As in the
+# preview loop, the trigger names follow bifrost's registry key and the
+# Repository follows the repo. The preview trigger is manual, like the 1st-gen
+# ones: the build file stays main's cloudbuild-preview.yaml, the source is the
+# branch the run names. Because these triggers are regional, bifrost reaches
+# them only through Cloud Build's locations endpoints.
+#
+# parent_connection is the connection's name, not its resource path: the
+# provider builds each Repository's URL and id as
+# projects/{project}/locations/{location}/connections/{parent_connection}/...
+github_connection = "github-eswan18"
+for build_key, build_repo, build_has_preview in [
+    ("gray", "gray", True),
+]:
+    build_repository = cloudbuildv2.Repository(
+        f"{build_repo}-repository",
+        name=build_repo,
+        location=region,
+        parent_connection=github_connection,
+        remote_uri=f"https://github.com/{github_owner}/{build_repo}.git",
+        project=project,
+    )
+    # Named <registry key>-build: bifrost's build badge and pipeline link look
+    # it up.
+    cloudbuild.Trigger(
+        f"{build_key}-build",
+        filename="cloudbuild.yaml",
+        repository_event_config=cloudbuild.TriggerRepositoryEventConfigArgs(
+            repository=build_repository.id,
+            push=cloudbuild.TriggerRepositoryEventConfigPushArgs(
+                branch="^main$",
+            ),
+        ),
+        name=f"{build_key}-build",
+        location=region,
+        project=project,
+        service_account=cloud_build_sa,
+    )
+    if build_has_preview:
+        cloudbuild.Trigger(
+            f"{build_key}-preview-build",
+            name=f"{build_key}-preview-build",
+            location=region,
+            project=project,
+            service_account=cloud_build_sa,
+            source_to_build=cloudbuild.TriggerSourceToBuildArgs(
+                repository=build_repository.id,
+                ref="refs/heads/main",
+                repo_type="GITHUB",
+            ),
+            git_file_source=cloudbuild.TriggerGitFileSourceArgs(
+                path="cloudbuild-preview.yaml",
+                repository=build_repository.id,
+                revision="refs/heads/main",
+                repo_type="GITHUB",
+            ),
+        )
+
 # Pub/Sub topics and subscriptions for event-driven notifications
 # One topic per source service per environment; comms subscribes to all of them.
 pubsub_config = {
@@ -1367,8 +1438,8 @@ tailscale_operator_release = k8s.helm.v3.Release(
 )
 
 # cert-manager (Helm): browser-valid TLS for custom-domain staging hosts
-# (*.staging.footstrike.run, staging.haruspex.fyi, staging.sensibility.money)
-# that stay tailnet-only.
+# (*.staging.footstrike.run, staging.haruspex.fyi, staging.sensibility.money,
+# staging.graytasks.com) that stay tailnet-only.
 # Issuance uses Let's Encrypt DNS-01 through the Cloudflare API, so it never
 # needs public reachability.
 #
@@ -1379,6 +1450,7 @@ tailscale_operator_release = k8s.helm.v3.Release(
 #   cloudflare-dns-api-token           -> footstrike.run
 #   cloudflare-dns-api-token-haruspex  -> haruspex.fyi
 #   cloudflare-dns-api-token-sensibility -> sensibility.money
+#   cloudflare-dns-api-token-gray      -> graytasks.com
 #
 # All need Zone:DNS:Edit *and* Zone:Zone:Read — cert-manager resolves a zone
 # ID from the DNS name before it can write the _acme-challenge TXT record, and
@@ -1445,6 +1517,19 @@ cloudflare_dns_token_sensibility_secret = k8s.core.v1.Secret(
     ),
 )
 
+cloudflare_dns_token_gray_secret = k8s.core.v1.Secret(
+    "cloudflare-dns-token-gray",
+    metadata={
+        "name": "cloudflare-dns-token-gray",
+        "namespace": "cert-manager",
+    },
+    string_data={"api-token": config.require_secret("cloudflare-dns-api-token-gray")},
+    opts=pulumi.ResourceOptions(
+        provider=k8s_provider,
+        depends_on=[cert_manager_release],
+    ),
+)
+
 letsencrypt_dns01_issuer = k8s.apiextensions.CustomResource(
     "letsencrypt-dns01",
     api_version="cert-manager.io/v1",
@@ -1496,6 +1581,17 @@ letsencrypt_dns01_issuer = k8s.apiextensions.CustomResource(
                         }
                     },
                 },
+                {
+                    "selector": {"dnsZones": ["graytasks.com"]},
+                    "dns01": {
+                        "cloudflare": {
+                            "apiTokenSecretRef": {
+                                "name": "cloudflare-dns-token-gray",
+                                "key": "api-token",
+                            }
+                        }
+                    },
+                },
             ],
         }
     },
@@ -1506,6 +1602,7 @@ letsencrypt_dns01_issuer = k8s.apiextensions.CustomResource(
             cloudflare_dns_token_secret,
             cloudflare_dns_token_haruspex_secret,
             cloudflare_dns_token_sensibility_secret,
+            cloudflare_dns_token_gray_secret,
         ],
     ),
 )
