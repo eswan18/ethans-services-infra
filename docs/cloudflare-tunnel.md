@@ -41,7 +41,7 @@ recovery.
 
 ## Public hostnames
 
-Six, all proxied through Cloudflare to in-cluster Services over the tunnel.
+Seven, all proxied through Cloudflare to in-cluster Services over the tunnel.
 Recreate under **Networks → Tunnels → your tunnel → Routes → Add route → Published
 application** (the dashboard called these "Public Hostnames" until late 2026).
 
@@ -53,6 +53,7 @@ application** (the dashboard called these "Public Hostnames" until late 2026).
 | `sensibility.money` | `http://sensibility.sensibility-prod.svc.cluster.local:80` |
 | `haruspex.fyi` | `http://haruspex.haruspex-prod.svc.cluster.local` |
 | `bifrost.ethanswan.com` | `http://bifrost.bifrost-prod.svc.cluster.local` |
+| `app.graytasks.com` | `http://gray.gray-prod.svc.cluster.local` |
 
 Plus a catch-all rule returning `http_status:404` for anything unmatched.
 
@@ -117,7 +118,8 @@ Each hostname is a **proxied** record pointing at
 proxied, `dig` returns Cloudflare edge addresses (`104.21.x` / `172.67.x`)
 rather than the CNAME target — that is expected and not a misconfiguration.
 
-Zones: `footstrike.run`, `ethanswan.com`, `haruspex.fyi` and `sensibility.money`.
+Zones: `footstrike.run`, `ethanswan.com`, `haruspex.fyi`, `sensibility.money` and
+`graytasks.com`.
 
 `sensibility.money` (Oct 2026) is asset_manager's new name. Its old host,
 `assets.ethanswan.com`, was deleted outright (route and record) rather than
@@ -131,7 +133,7 @@ Redirect Rule in the zone 301s it (path and query preserved) to the apex. Like
 `forecasting.ethanswan.com` above, the address it points at is never dialled,
 and deleting the record breaks the redirect.
 
-`haruspex.fyi` and `sensibility.money` each also carry a **grey-cloud (DNS-only)** `staging` CNAME to
+`haruspex.fyi`, `sensibility.money` and `graytasks.com` each also carry a **grey-cloud (DNS-only)** `staging` CNAME to
 `staging-ingress.tailc06f30.ts.net`, which has nothing to do with this tunnel —
 it is the shared Tailscale ingress path described under "Deliberately not
 exposed" below. Do not orange-cloud it: Cloudflare's edge cannot route to a
