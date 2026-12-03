@@ -1762,6 +1762,9 @@ prod_health_checks = {
     "haruspex": ("haruspex.fyi", "/api/health"),
     "sensibility": ("sensibility.money", "/health"),
     "bifrost": ("bifrost.ethanswan.com", "/health"),
+    # /api/live never touches the database. Gray's database suspends when
+    # idle, and a check on /api/health every minute would keep it awake.
+    "gray": ("app.graytasks.com", "/api/live"),
 }
 
 for app, (host, path) in prod_health_checks.items():
