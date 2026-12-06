@@ -2044,11 +2044,18 @@ for r2_env in ("prod", "staging"):
 # versioning: no object is ever replaced, so there is no earlier version to
 # keep. The lifecycle rule deletes each dump 90 days after it was written.
 #
+# The retention policy keeps every dump for its first 30 days whatever IAM
+# allows: until then no one can delete or replace it. 30 days, well under the
+# lifecycle's 90, because a lifecycle rule waits for the retention period
+# before it deletes. Unlocked: locking can never be undone, so that is the
+# owner's decision. Soft delete is Cloud Storage's default, written out: a
+# deleted dump, the lifecycle's included, can be restored for 7 days.
+#
 # The IAM policy is authoritative, unlike the IAMMember bindings elsewhere in
-# this file. A new bucket's default policy also lets every project editor and
-# viewer read and delete its objects, and the project's editors include the
-# Compute Engine default service account, which Cloud Build and the GKE nodes
-# run as. Here only the project's owners keep that, through the same two
+# this file. A new bucket's default policy also lets project editors read and
+# delete its objects, and viewers read them, and the project's editors include
+# the Compute Engine default service account, which Cloud Build and the GKE
+# nodes run as. Here only the project's owners keep that, through the same two
 # legacy roles the default gives them.
 #
 # protect and retain_on_delete as on the R2 buckets above. Within Cloud
@@ -2067,6 +2074,11 @@ gray_backups_bucket = storage.Bucket(
             "condition": {"age": 90},
         }
     ],
+    retention_policy={
+        "retention_period": "2592000",  # 30 days
+        "is_locked": False,
+    },
+    soft_delete_policy={"retention_duration_seconds": 604800},  # 7 days
     opts=pulumi.ResourceOptions(protect=True, retain_on_delete=True),
 )
 storage.BucketIAMPolicy(
