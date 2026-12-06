@@ -66,8 +66,9 @@ Infrastructure as code for Ethan's services, using Pulumi with Python on GCP.
   managed by hand in the Cloudflare dashboard.
 
 - **Monitoring** — uptime checks against each prod health endpoint, the email
-  notification channel, and the three alert policies (`Pod Crash Loop`,
-  `Prod Uptime Check Failure`, `Comms Dead Letters`).
+  notification channel, and the four alert policies (`Pod Crash Loop`,
+  `Prod Uptime Check Failure`, `Comms Dead Letters`, and `Gray Prod Errors`,
+  which matches ERROR lines in Gray production's logs).
 
 - **Pub/Sub dead letters** — every comms subscription backs off on a nack
   (10s doubling to 10min) and, after 15 attempts, moves the message to

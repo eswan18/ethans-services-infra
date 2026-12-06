@@ -1769,6 +1769,14 @@ prod_health_checks = {
     "gray": ("app.graytasks.com", "/api/live"),
 }
 
+# What a healthy answer's body must contain, for the apps whose answer is
+# known. Without a match any 200 passes, including a page from somewhere else
+# if a tunnel route pointed at the wrong service. The match adds no executions.
+prod_health_check_bodies = {
+    # Gray's /api/live answers {"status":"ok"}.
+    "gray": '"status":"ok"',
+}
+
 for app, (host, path) in prod_health_checks.items():
     monitoring.UptimeCheckConfig(
         f"{app}-prod-uptime",
@@ -1784,6 +1792,11 @@ for app, (host, path) in prod_health_checks.items():
             "validate_ssl": True,
             "request_method": "GET",
         },
+        content_matchers=(
+            [{"content": prod_health_check_bodies[app], "matcher": "CONTAINS_STRING"}]
+            if app in prod_health_check_bodies
+            else None
+        ),
         monitored_resource={
             "type": "uptime_url",
             "labels": {"project_id": project, "host": host},
@@ -1957,6 +1970,90 @@ monitoring.AlertPolicy(
         ),
         "mime_type": "text/markdown",
         "subject": "GCP Comms Dead Letters",
+    },
+)
+
+# Gray production logged an error: its server (container gray, JSON lines
+# with "level":"ERROR", which every 5xx answer but a 503 logs, and a
+# recovered panic too, its stack a JSON field), its migrate Job (container
+# migrate, slog's text lines with level=ERROR), or its nightly backup
+# (CronJob gray-backup, containers backup-dump and backup-upload, a
+# level=ERROR text line on any failure).
+#
+# Or a Gray binary died where no log line could say so. Go then writes plain
+# text: "panic: ..." for an unrecovered panic, "fatal error: ..." for a
+# runtime fatal (concurrent map writes, the runtime's own out of memory), and,
+# when the Postgres parser's C code overflows its stack, which nothing can
+# recover, "SIGSEGV: segmentation violation" then "signal arrived during cgo
+# execution". Those terms apply to gray and migrate only, the Go binaries;
+# neither writes any other text but migrate's slog lines. A kernel OOM kill
+# prints nothing: that restart is the Pod Crash Loop alert's.
+#
+# Matched on Gray's own level, never on severity: GKE gives every non-JSON
+# line on stderr severity ERROR, so the migrate Job's level=INFO lines are
+# ERROR there, and a severity filter would mail on every deploy. And the
+# match is case-insensitive, while kube-system's collectors log JSON with
+# level "error", so the namespace and container terms are what keep the rest
+# of the cluster out. A new container in gray-prod whose errors should alert
+# has to join the container list. Every group is in parentheses: in this
+# query language OR binds tighter than AND.
+#
+# One incident at a time: further errors while it is open send at most one
+# email per 5 minutes, and it closes 30 minutes (the minimum) after the
+# last. No label extractors, so the email carries this text and a link,
+# never log content. Free until at least 2027-09-01; then $0.35 a month.
+monitoring.AlertPolicy(
+    "gray-prod-error-alert",
+    display_name="Gray Prod Errors",
+    project=project,
+    combiner="OR",
+    enabled=True,
+    conditions=[
+        {
+            "display_name": "An error or a crash in gray-prod",
+            "condition_matched_log": {
+                "filter": (
+                    'resource.type="k8s_container"'
+                    ' AND resource.labels.namespace_name="gray-prod"'
+                    " AND ("
+                    # Any of Gray's containers, at level ERROR.
+                    '(resource.labels.container_name=("gray" OR "migrate"'
+                    ' OR "backup-dump" OR "backup-upload")'
+                    ' AND (jsonPayload.level="ERROR" OR textPayload:"level=ERROR"))'
+                    # A Go binary of Gray's dying.
+                    ' OR (resource.labels.container_name=("gray" OR "migrate")'
+                    ' AND (textPayload:"panic:" OR textPayload:"fatal error:"'
+                    ' OR textPayload:"signal arrived during cgo execution"))'
+                    ")"
+                ),
+            },
+        }
+    ],
+    notification_channels=[alert_email_channel.name],
+    alert_strategy={
+        "notification_rate_limit": {"period": "300s"},
+        "auto_close": "1800s",
+        "notification_prompts": ["OPENED"],
+    },
+    documentation={
+        "content": (
+            "Gray's production server, its migrate Job or its nightly backup"
+            " logged a line at ERROR (the server logs every 5xx answer but a"
+            " 503 so), or the server or migrate crashed (a Go panic, a fatal"
+            " error, or a signal in the Postgres parser's C code).\n\n"
+            "The server's (add --previous if the pod has restarted since, as"
+            " it will have after a crash):\n"
+            '`kubectl -n gray-prod logs deploy/gray | grep \'"level":"ERROR"\'`'
+            "\n\nThe migrate Job's:\n"
+            "`kubectl -n gray-prod logs job/gray-migrate | grep level=ERROR`"
+            "\n\nThe backup's, in the newest job of cronjob/gray-backup:\n"
+            "`kubectl -n gray-prod get jobs --sort-by=.metadata.creationTimestamp`"
+            ", then\n`kubectl -n gray-prod logs job/<that job> --all-containers`"
+            "\n\nFurther errors send at most one email per 5 minutes; the"
+            " incident closes 30 minutes after the last."
+        ),
+        "mime_type": "text/markdown",
+        "subject": "GCP Gray Prod Errors",
     },
 )
 
