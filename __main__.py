@@ -12,10 +12,12 @@ from pulumi_gcp import (
     cloudbuildv2,
     container,
     monitoring,
+    organizations,
     projects,
     pubsub,
     secretmanager,
     serviceaccount,
+    storage,
 )
 
 # Configuration
@@ -2030,6 +2032,68 @@ for r2_env in ("prod", "staging"):
         opts=pulumi.ResourceOptions(provider=cloudflare_r2_provider),
     )
 
+# Cloud Storage: Gray production's nightly database dumps, the only copy of
+# its data outside Neon. A CronJob in gray-prod writes them as
+# gray-prod-migrate-ksa, so through Workload Identity as gray-prod-migrate-sa,
+# the account that already reads the owner's connection string the dump needs.
+# The stack output gray_backups_bucket gives the name for Gray's manifests.
+#
+# That account may only create objects here (roles/storage.objectCreator): it
+# cannot list, read, overwrite or delete them, since replacing an object needs
+# delete, so a compromised pod cannot destroy earlier dumps. Hence no
+# versioning: no object is ever replaced, so there is no earlier version to
+# keep. The lifecycle rule deletes each dump 90 days after it was written.
+#
+# The IAM policy is authoritative, unlike the IAMMember bindings elsewhere in
+# this file. A new bucket's default policy also lets every project editor and
+# viewer read and delete its objects, and the project's editors include the
+# Compute Engine default service account, which Cloud Build and the GKE nodes
+# run as. Here only the project's owners keep that, through the same two
+# legacy roles the default gives them.
+#
+# protect and retain_on_delete as on the R2 buckets above. Within Cloud
+# Storage's free 5 GB-months of Standard storage in us-central1.
+gray_backups_bucket = storage.Bucket(
+    "gray-backups-prod",
+    name="gray-backups-prod",
+    project=project,
+    location=region,
+    storage_class="STANDARD",
+    uniform_bucket_level_access=True,
+    public_access_prevention="enforced",
+    lifecycle_rules=[
+        {
+            "action": {"type": "Delete"},
+            "condition": {"age": 90},
+        }
+    ],
+    opts=pulumi.ResourceOptions(protect=True, retain_on_delete=True),
+)
+storage.BucketIAMPolicy(
+    "gray-backups-prod-iam-policy",
+    bucket=gray_backups_bucket.name,
+    policy_data=organizations.get_iam_policy_output(
+        bindings=[
+            {
+                "role": "roles/storage.objectCreator",
+                "members": [
+                    gray_prod_migrate_sa.email.apply(
+                        lambda email: f"serviceAccount:{email}"
+                    )
+                ],
+            },
+            {
+                "role": "roles/storage.legacyBucketOwner",
+                "members": [f"projectOwner:{project}"],
+            },
+            {
+                "role": "roles/storage.legacyObjectOwner",
+                "members": [f"projectOwner:{project}"],
+            },
+        ]
+    ).policy_data,
+)
+
 # Export cluster info
 pulumi.export("cluster_name", main_cluster.name)
 pulumi.export("cluster_endpoint", main_cluster.endpoint)
@@ -2039,3 +2103,5 @@ pulumi.export(
         lambda id: f"{region}-docker.pkg.dev/{project}/containers"
     ),
 )
+# For Gray's backup CronJob
+pulumi.export("gray_backups_bucket", gray_backups_bucket.name)
