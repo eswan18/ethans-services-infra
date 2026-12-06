@@ -50,6 +50,13 @@ Infrastructure as code for Ethan's services, using Pulumi with Python on GCP.
   the dashboard.
 
 
+- **Cloud Storage bucket** — `gray-backups-prod`, Gray production's nightly
+  database dumps, which a lifecycle rule deletes after 90 days; an unlocked
+  30-day retention policy stops anyone deleting one sooner. Its writer,
+  `gray-prod-migrate-sa`, may only create objects in it, and only the
+  project's owners can read them: its IAM policy is authoritative. It is
+  `protect`ed and `retain_on_delete`.
+
 - **Cloudflare R2 buckets** — `footstrike-raw-prod` and
   `footstrike-raw-staging`, footstrike-api's raw workout archive (heart-rate
   samples and GPS routes; the only copy). Both are `protect`ed and
