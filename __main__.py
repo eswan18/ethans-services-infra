@@ -1972,8 +1972,20 @@ monitoring.AlertPolicy(
 )
 
 # Gray production logged an error: its server (container gray, JSON lines
-# with "level":"ERROR", which every 5xx answer but a 503 logs) or its migrate
-# Job (container migrate, slog's text lines with level=ERROR).
+# with "level":"ERROR", which every 5xx answer but a 503 logs, and a
+# recovered panic too, its stack a JSON field), its migrate Job (container
+# migrate, slog's text lines with level=ERROR), or its nightly backup
+# (CronJob gray-backup, containers backup-dump and backup-upload, a
+# level=ERROR text line on any failure).
+#
+# Or a Gray binary died where no log line could say so. Go then writes plain
+# text: "panic: ..." for an unrecovered panic, "fatal error: ..." for a
+# runtime fatal (concurrent map writes, the runtime's own out of memory), and,
+# when the Postgres parser's C code overflows its stack, which nothing can
+# recover, "SIGSEGV: segmentation violation" then "signal arrived during cgo
+# execution". Those terms apply to gray and migrate only, the Go binaries;
+# neither writes any other text but migrate's slog lines. A kernel OOM kill
+# prints nothing: that restart is the Pod Crash Loop alert's.
 #
 # Matched on Gray's own level, never on severity: GKE gives every non-JSON
 # line on stderr severity ERROR, so the migrate Job's level=INFO lines are
@@ -1981,7 +1993,8 @@ monitoring.AlertPolicy(
 # match is case-insensitive, while kube-system's collectors log JSON with
 # level "error", so the namespace and container terms are what keep the rest
 # of the cluster out. A new container in gray-prod whose errors should alert
-# (the nightly backup's, when it lands) has to join the container list.
+# has to join the container list. Every group is in parentheses: in this
+# query language OR binds tighter than AND.
 #
 # One incident at a time: further errors while it is open send at most one
 # email per 5 minutes, and it closes 30 minutes (the minimum) after the
@@ -1995,13 +2008,21 @@ monitoring.AlertPolicy(
     enabled=True,
     conditions=[
         {
-            "display_name": "A line logged at ERROR in gray-prod",
+            "display_name": "An error or a crash in gray-prod",
             "condition_matched_log": {
                 "filter": (
                     'resource.type="k8s_container"'
                     ' AND resource.labels.namespace_name="gray-prod"'
-                    ' AND resource.labels.container_name=("gray" OR "migrate")'
-                    ' AND (jsonPayload.level="ERROR" OR textPayload:"level=ERROR")'
+                    " AND ("
+                    # Any of Gray's containers, at level ERROR.
+                    '(resource.labels.container_name=("gray" OR "migrate"'
+                    ' OR "backup-dump" OR "backup-upload")'
+                    ' AND (jsonPayload.level="ERROR" OR textPayload:"level=ERROR"))'
+                    # A Go binary of Gray's dying.
+                    ' OR (resource.labels.container_name=("gray" OR "migrate")'
+                    ' AND (textPayload:"panic:" OR textPayload:"fatal error:"'
+                    ' OR textPayload:"signal arrived during cgo execution"))'
+                    ")"
                 ),
             },
         }
@@ -2014,12 +2035,18 @@ monitoring.AlertPolicy(
     },
     documentation={
         "content": (
-            "Gray's production server or its migrate Job logged a line at"
-            " ERROR (the server logs every 5xx answer but a 503 so).\n\n"
-            "The server's (add --previous if the pod has restarted since):\n"
+            "Gray's production server, its migrate Job or its nightly backup"
+            " logged a line at ERROR (the server logs every 5xx answer but a"
+            " 503 so), or the server or migrate crashed (a Go panic, a fatal"
+            " error, or a signal in the Postgres parser's C code).\n\n"
+            "The server's (add --previous if the pod has restarted since, as"
+            " it will have after a crash):\n"
             '`kubectl -n gray-prod logs deploy/gray | grep \'"level":"ERROR"\'`'
             "\n\nThe migrate Job's:\n"
             "`kubectl -n gray-prod logs job/gray-migrate | grep level=ERROR`"
+            "\n\nThe backup's, in the newest job of cronjob/gray-backup:\n"
+            "`kubectl -n gray-prod get jobs --sort-by=.metadata.creationTimestamp`"
+            ", then\n`kubectl -n gray-prod logs job/<that job> --all-containers`"
             "\n\nFurther errors send at most one email per 5 minutes; the"
             " incident closes 30 minutes after the last."
         ),
