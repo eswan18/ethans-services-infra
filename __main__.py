@@ -33,6 +33,31 @@ project_number = "754418346661"
 cloud_build_sa = f"projects/{project}/serviceAccounts/{project_number}-compute@developer.gserviceaccount.com"
 
 # Artifact Registry repository
+#
+# Every service's images share it: main builds tagged with their commit's short
+# SHA (footstrike-dashboard's as <sha>-prod and <sha>-staging), preview builds
+# tagged preview-<sha>, and each service's BuildKit registry cache, tagged
+# buildcache (footstrike-dashboard: buildcache-prod and buildcache-staging).
+# Production runs the same SHA-tagged image staging ran (bif promote copies the
+# tag), so no tag tells a deployed image from one that never was.
+#
+# The clean-up policies delete any version older than 3 days unless a keep
+# policy matches it; a keep policy always wins over a delete policy. Kept:
+#   - every tagged image younger than 30 days: every commit build, so the
+#     running image and the one before it, to roll back to, survive however
+#     many builds follow them; and every preview image, which bifrost reuses
+#     for as long as its preview lives;
+#   - the current build caches, however old;
+#   - each package's 20 most recent versions, however old, so that a service
+#     not built for over 30 days keeps its last builds, the running one among
+#     them. A running image older than 30 days with 20 newer versions above it
+#     is not kept: about 5 builds, since a buildx build pushes an index, its
+#     image, an attestation and a cache manifest.
+# What goes: untagged versions (superseded cache manifests, which hold most of
+# the bytes, and the manifests of deleted indexes), previews and builds older
+# than 30 days beyond their package's latest 20. Artifact Registry never
+# deletes a manifest that a kept index refers to, so a kept image keeps its
+# platform manifest and attestation. The policies run about once a day.
 container_registry = artifactregistry.Repository(
     "containers",
     description="Container images",
@@ -40,7 +65,57 @@ container_registry = artifactregistry.Repository(
     location=region,
     project=project,
     repository_id="containers",
+    # Dry run: the policies are evaluated and every version they would delete
+    # is logged (BatchDeleteVersions with validateOnly=true, in the Data Access
+    # audit log that artifact_registry_data_write_logs turns on), but nothing
+    # is deleted.
+    cleanup_policy_dry_run=True,
+    cleanup_policies=[
+        artifactregistry.RepositoryCleanupPolicyArgs(
+            id="delete-after-3-days",
+            action="DELETE",
+            condition=artifactregistry.RepositoryCleanupPolicyConditionArgs(
+                tag_state="ANY",
+                older_than="259200s",  # 3 days
+            ),
+        ),
+        artifactregistry.RepositoryCleanupPolicyArgs(
+            id="keep-tagged-30-days",
+            action="KEEP",
+            condition=artifactregistry.RepositoryCleanupPolicyConditionArgs(
+                tag_state="TAGGED",
+                newer_than="2592000s",  # 30 days
+            ),
+        ),
+        artifactregistry.RepositoryCleanupPolicyArgs(
+            id="keep-build-caches",
+            action="KEEP",
+            condition=artifactregistry.RepositoryCleanupPolicyConditionArgs(
+                tag_state="TAGGED",
+                tag_prefixes=["buildcache"],
+            ),
+        ),
+        artifactregistry.RepositoryCleanupPolicyArgs(
+            id="keep-latest-20",
+            action="KEEP",
+            most_recent_versions=artifactregistry.RepositoryCleanupPolicyMostRecentVersionsArgs(
+                keep_count=20,
+            ),
+        ),
+    ],
     opts=pulumi.ResourceOptions(protect=True),
+)
+
+# Artifact Registry's Data Access audit logs of writes: pushes, deletions, and
+# the clean-up policies' deletions, dry-run ones included, which are logged
+# nowhere else.
+artifact_registry_data_write_logs = projects.IAMAuditConfig(
+    "artifact-registry-data-write-logs",
+    project=project,
+    service="artifactregistry.googleapis.com",
+    audit_log_configs=[
+        projects.IAMAuditConfigAuditLogConfigArgs(log_type="DATA_WRITE"),
+    ],
 )
 
 # GKE Cluster
