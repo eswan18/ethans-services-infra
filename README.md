@@ -9,7 +9,22 @@ Infrastructure as code for Ethan's services, using Pulumi with Python on GCP.
   - On-demand pool (`e2-standard-2`) for reliable workloads
   - Workload Identity enabled
 
-- **Artifact Registry** for container images
+- **Artifact Registry** for container images: one repository, `containers`,
+  shared by every service. Its clean-up policies delete any version older
+  than 3 days, except every tagged image younger than 30 days, the current
+  `buildcache*` caches and each package's 20 most recent versions (the
+  comment above the repository in `__main__.py` says why each). They are in
+  **dry run**: nothing is deleted, and each version they would delete is
+  logged as a `BatchDeleteVersions` with `validateOnly=true` in the Data
+  Access audit log, which is on for Artifact Registry's writes for that
+  reason. Read a day's worth with
+
+  ```bash
+  gcloud logging read 'protoPayload.methodName="google.devtools.artifactregistry.v1.ArtifactRegistry.BatchDeleteVersions" AND protoPayload.request.validateOnly=true' --freshness=2d --format=json
+  ```
+
+  A deleted image is gone: rolling back past what the policies keep means
+  rebuilding from the commit.
 
 - **Service Accounts** with Workload Identity bindings
   - `fitness-api-staging-sa` / `fitness-api-prod-sa`
