@@ -699,6 +699,7 @@ secret_access = {
             "gray_prod_database_url",
             "gray_prod_idp_client_id",
             "gray_prod_idp_client_secret",
+            "gray_prod_sentry_dsn",
         ],
     ),
     "gray-staging": (
@@ -707,6 +708,7 @@ secret_access = {
             "gray_staging_database_url",
             "gray_staging_idp_client_id",
             "gray_staging_idp_client_secret",
+            "gray_staging_sentry_dsn",
         ],
     ),
     "gray-prod-migrate": (
@@ -851,11 +853,19 @@ secret_names = [
     "gray_prod_migrate_database_url",
     "gray_prod_idp_client_id",
     "gray_prod_idp_client_secret",
+    # Where the server sends feedback and errors (gray's docs/deploy-runbook.md,
+    # "Feedback and error tracking: turning it on"); with no version yet the
+    # server reports nothing.
+    "gray_prod_sentry_dsn",
     # gray staging
     "gray_staging_database_url",
     "gray_staging_migrate_database_url",
     "gray_staging_idp_client_id",
     "gray_staging_idp_client_secret",
+    # Where the server sends feedback and errors (gray's docs/deploy-runbook.md,
+    # "Feedback and error tracking: turning it on"); with no version yet the
+    # server reports nothing.
+    "gray_staging_sentry_dsn",
 ]
 secrets = {}
 for name in secret_names:
