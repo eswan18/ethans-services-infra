@@ -65,11 +65,12 @@ container_registry = artifactregistry.Repository(
     location=region,
     project=project,
     repository_id="containers",
-    # Dry run: the policies are evaluated and every version they would delete
-    # is logged (BatchDeleteVersions with validateOnly=true, in the Data Access
-    # audit log that artifact_registry_data_write_logs turns on), but nothing
-    # is deleted.
-    cleanup_policy_dry_run=True,
+    # The policies delete. Each deletion is logged (BatchDeleteVersions, in
+    # the Data Access audit log that artifact_registry_data_write_logs turns
+    # on). To see what a change to them would delete before it does, set this
+    # to True for a day: the same entries are then logged with
+    # validateOnly=true and nothing is deleted.
+    cleanup_policy_dry_run=False,
     cleanup_policies=[
         artifactregistry.RepositoryCleanupPolicyArgs(
             id="delete-after-3-days",
@@ -107,7 +108,7 @@ container_registry = artifactregistry.Repository(
 )
 
 # Artifact Registry's Data Access audit logs of writes: pushes, deletions, and
-# the clean-up policies' deletions, dry-run ones included, which are logged
+# the clean-up policies' deletions, a dry run's included, which are logged
 # nowhere else.
 artifact_registry_data_write_logs = projects.IAMAuditConfig(
     "artifact-registry-data-write-logs",
