@@ -13,15 +13,18 @@ Infrastructure as code for Ethan's services, using Pulumi with Python on GCP.
   shared by every service. Its clean-up policies delete any version older
   than 3 days, except every tagged image younger than 30 days, the current
   `buildcache*` caches and each package's 20 most recent versions (the
-  comment above the repository in `__main__.py` says why each). They are in
-  **dry run**: nothing is deleted, and each version they would delete is
-  logged as a `BatchDeleteVersions` with `validateOnly=true` in the Data
-  Access audit log, which is on for Artifact Registry's writes for that
-  reason. Read a day's worth with
+  comment above the repository in `__main__.py` says why each). Each
+  deletion is logged as a `BatchDeleteVersions` in the Data Access audit
+  log, which is on for Artifact Registry's writes for that reason. Read a
+  day's worth with
 
   ```bash
-  gcloud logging read 'protoPayload.methodName="google.devtools.artifactregistry.v1.ArtifactRegistry.BatchDeleteVersions" AND protoPayload.request.validateOnly=true' --freshness=2d --format=json
+  gcloud logging read 'protoPayload.methodName="google.devtools.artifactregistry.v1.ArtifactRegistry.BatchDeleteVersions"' --freshness=2d --format=json
   ```
+
+  Before changing a policy, set `cleanup_policy_dry_run=True` for a day:
+  the entries are then logged with `validateOnly=true` and nothing is
+  deleted.
 
   A deleted image is gone: rolling back past what the policies keep means
   rebuilding from the commit.
