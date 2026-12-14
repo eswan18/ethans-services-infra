@@ -2289,6 +2289,63 @@ storage.BucketIAMPolicy(
     ).policy_data,
 )
 
+# Gray reads an object only after checking the corresponding image row.
+# A UUID is enough to create, read or retire it. Neither app needs to list
+# objects, restore deleted versions, change IAM or access the other bucket.
+gray_image_role = projects.IAMCustomRole(
+    "gray-image-objects",
+    project=project,
+    role_id="grayImageObjects",
+    title="Gray image objects",
+    permissions=[
+        "storage.objects.create",
+        "storage.objects.get",
+        "storage.objects.delete",
+    ],
+)
+for env, app_sa, recovery_days in (
+    ("prod", gray_prod_sa, 90),
+    ("staging", gray_staging_sa, 7),
+):
+    # Keep deleted production images recoverable for as long as database
+    # dumps can refer to them. A live task's images never age out.
+    images = storage.Bucket(
+        f"gray-images-{env}",
+        name=f"{project}-gray-images-{env}",
+        project=project,
+        location=region,
+        storage_class="STANDARD",
+        uniform_bucket_level_access=True,
+        public_access_prevention="enforced",
+        soft_delete_policy={"retention_duration_seconds": recovery_days * 86400},
+        opts=pulumi.ResourceOptions(protect=True, retain_on_delete=True),
+    )
+    # As on the backup bucket, replace the default grants to project
+    # viewers and editors. The migration and backup Jobs have no binding.
+    storage.BucketIAMPolicy(
+        f"gray-images-{env}-iam-policy",
+        bucket=images.name,
+        policy_data=organizations.get_iam_policy_output(
+            bindings=[
+                {
+                    "role": gray_image_role.name,
+                    "members": [
+                        app_sa.email.apply(lambda email: f"serviceAccount:{email}")
+                    ],
+                },
+                {
+                    "role": "roles/storage.legacyBucketOwner",
+                    "members": [f"projectOwner:{project}"],
+                },
+                {
+                    "role": "roles/storage.legacyObjectOwner",
+                    "members": [f"projectOwner:{project}"],
+                },
+            ]
+        ).policy_data,
+    )
+    pulumi.export(f"gray_images_{env}_bucket", images.name)
+
 # Export cluster info
 pulumi.export("cluster_name", main_cluster.name)
 pulumi.export("cluster_endpoint", main_cluster.endpoint)

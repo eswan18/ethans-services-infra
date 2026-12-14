@@ -75,6 +75,17 @@ Infrastructure as code for Ethan's services, using Pulumi with Python on GCP.
   project's owners can read them: its IAM policy is authoritative. It is
   `protect`ed and `retain_on_delete`.
 
+- **Gray image buckets** — `ethans-services-gray-images-prod` and
+  `ethans-services-gray-images-staging` in `us-central1`. Each bucket
+  blocks public access and grants its Gray application service account
+  the custom `grayImageObjects` role only there. The app can create,
+  read and delete objects by name. Project owners retain recovery access.
+  Both buckets have deletion protection and retain their data on removal.
+  Soft delete keeps production images recoverable for 90 days to match
+  database backups and staging images for 7 days. Set Gray's `IMAGE_BUCKET`
+  from the corresponding `gray_images_prod_bucket` or
+  `gray_images_staging_bucket` stack output after applying this stack.
+
 - **Cloudflare R2 buckets** — `footstrike-raw-prod` and
   `footstrike-raw-staging`, footstrike-api's raw workout archive (heart-rate
   samples and GPS routes; the only copy). Both are `protect`ed and
