@@ -31,6 +31,9 @@ Infrastructure as code for Ethan's services, using Pulumi with Python on GCP.
 
 - **Service Accounts** with Workload Identity bindings
   - `fitness-api-staging-sa` / `fitness-api-prod-sa`
+  - `fitness-api-staging-migrate-sa` / `fitness-api-prod-migrate-sa`
+    (footstrike-api's migrate Job; the only readers of
+    `footstrike_api_{env}_migrate_database_url`)
   - `identity-staging-sa` / `identity-prod-sa`
   - `argocd-image-updater-sa`
 
