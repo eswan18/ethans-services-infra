@@ -365,6 +365,23 @@ fitness_api_prod_sa = serviceaccount.Account(
     display_name="Fitness API Prod",
     project=project,
 )
+# footstrike-api's migrate Job runs as these, not as the app's accounts above:
+# only they can read the database owner's connection string. Named
+# fitness-api-* like the app's accounts, and because
+# "footstrike-api-staging-migrate-sa" is over the 30-character limit on an
+# account id.
+fitness_api_staging_migrate_sa = serviceaccount.Account(
+    "fitness-api-staging-migrate-sa",
+    account_id="fitness-api-staging-migrate-sa",
+    display_name="Footstrike API Staging Migrate",
+    project=project,
+)
+fitness_api_prod_migrate_sa = serviceaccount.Account(
+    "fitness-api-prod-migrate-sa",
+    account_id="fitness-api-prod-migrate-sa",
+    display_name="Footstrike API Prod Migrate",
+    project=project,
+)
 # This service was asset-manager until Oct 2026. Like forecasting -> haruspex,
 # the rename could not happen in place (service accounts, secrets and
 # namespaces have no rename), so the sensibility identity was built alongside,
@@ -468,6 +485,18 @@ footstrike_api_staging_wi = serviceaccount.IAMMember(
     service_account_id=fitness_api_staging_sa.name,
     role="roles/iam.workloadIdentityUser",
     member=f"serviceAccount:{project}.svc.id.goog[footstrike-api-staging/footstrike-api-staging-ksa]",
+)
+footstrike_api_prod_migrate_wi = serviceaccount.IAMMember(
+    "footstrike-api-prod-migrate-workload-identity",
+    service_account_id=fitness_api_prod_migrate_sa.name,
+    role="roles/iam.workloadIdentityUser",
+    member=f"serviceAccount:{project}.svc.id.goog[footstrike-api-prod/footstrike-api-prod-migrate-ksa]",
+)
+footstrike_api_staging_migrate_wi = serviceaccount.IAMMember(
+    "footstrike-api-staging-migrate-workload-identity",
+    service_account_id=fitness_api_staging_migrate_sa.name,
+    role="roles/iam.workloadIdentityUser",
+    member=f"serviceAccount:{project}.svc.id.goog[footstrike-api-staging/footstrike-api-staging-migrate-ksa]",
 )
 identity_prod_wi = serviceaccount.IAMMember(
     "identity-prod-workload-identity",
@@ -598,6 +627,18 @@ secret_access = {
             "footstrike_api_staging_r2_access_key_id",
             "footstrike_api_staging_r2_secret_access_key",
             "footstrike_api_staging_credential_encryption_key",
+        ],
+    ),
+    "fitness-api-prod-migrate": (
+        fitness_api_prod_migrate_sa,
+        [
+            "footstrike_api_prod_migrate_database_url",
+        ],
+    ),
+    "fitness-api-staging-migrate": (
+        fitness_api_staging_migrate_sa,
+        [
+            "footstrike_api_staging_migrate_database_url",
         ],
     ),
     "identity-prod": (
@@ -784,6 +825,12 @@ secret_names = [
     "footstrike_api_staging_r2_access_key_id",
     "footstrike_api_staging_r2_secret_access_key",
     "footstrike_api_staging_credential_encryption_key",
+    # footstrike-api's migrate Job. The neondb_owner connection string (Neon's
+    # direct host, not -pooler). Only fitness-api-{env}-migrate-sa can read
+    # it: the app connects as app_user, which cannot change the schema, so the
+    # app's account must not have this.
+    "footstrike_api_prod_migrate_database_url",
+    "footstrike_api_staging_migrate_database_url",
     # identity prod
     "identity_prod_database_url",
     "identity_prod_jwt_private_key",
